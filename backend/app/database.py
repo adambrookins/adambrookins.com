@@ -1,0 +1,16 @@
+import os
+
+from sqlmodel import Session, SQLModel, create_engine
+
+DB_PATH = os.environ.get("DB_PATH", "/data/schedule.db")
+engine = create_engine(f"sqlite:///{DB_PATH}", connect_args={"check_same_thread": False})
+
+
+def init_db() -> None:
+    os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
+    SQLModel.metadata.create_all(engine)
+
+
+def get_session():
+    with Session(engine) as session:
+        yield session
