@@ -7,6 +7,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from sqlmodel import Session, select
 
+from . import flights
 from .database import get_session, init_db
 from .models import ScheduleDay, ScheduleDayIn
 from .seed import seed_if_empty
@@ -115,3 +116,13 @@ def delete_day(date: str, session: Session = Depends(get_session)):
     session.delete(day)
     session.commit()
     return {"deleted": date}
+
+
+@app.get("/api/flights")
+async def list_flights():
+    try:
+        return await flights.get_nearby_aircraft()
+    except flights.ConfigError:
+        raise HTTPException(status_code=503, detail="Server missing HOME_LAT/HOME_LON")
+    except flights.UpstreamError:
+        raise HTTPException(status_code=502, detail="Flight data temporarily unavailable")
