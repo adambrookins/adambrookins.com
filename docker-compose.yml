@@ -5,6 +5,9 @@ services:
     restart: unless-stopped
     environment:
       SCHEDULE_API_KEY: ${SCHEDULE_API_KEY}
+      HOME_LAT: ${HOME_LAT}
+      HOME_LON: ${HOME_LON}
+      FLIGHTS_RADIUS_NM: ${FLIGHTS_RADIUS_NM}
     volumes:
       - backend-data:/data
 

@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Flights Overhead — adambrookins.com</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
+
+    :root {
+      --bg: #05070a;
+      --panel: #0d1117;
+      --border: #1c2530;
+      --text: #eef3f8;
+      --muted: #7c8ba0;
+      --accent: #57e0c4;
+      --ring: #1e2a38;
+      --low: #ffb454;
+      --mid: #57e0c4;
+      --high: #6fa8ff;
+      --ground: #7c8ba0;
+      --stale: #e0665a;
+      --mono: 'SF Mono', Consolas, ui-monospace, Menlo, monospace;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--mono);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      padding: 3vh 3vw 1.5vh;
+      flex: none;
+    }
+    header h1 {
+      font-size: 2.4vh;
+      font-weight: 700;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+    }
+    header h1 .hl { color: var(--accent); }
+    .live-dot {
+      display: inline-block;
+      width: 1.1vh; height: 1.1vh;
+      border-radius: 50%;
+      background: var(--accent);
+      margin-right: 1.4vh;
+      animation: pulse 2s ease-in-out infinite;
+    }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+    #status { font-size: 1.7vh; color: var(--muted); }
+    #status.stale { color: var(--stale); }
+
+    main {
+      flex: 1;
+      display: flex;
+      gap: 2.5vw;
+      padding: 0 3vw 3vh;
+      min-height: 0;
+    }
+
+    .radar-wrap {
+      flex: 1.1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 0;
+    }
+    #radar {
+      width: 100%;
+      height: 100%;
+      max-width: 78vh;
+      max-height: 78vh;
+    }
+    .ring { fill: none; stroke: var(--ring); stroke-width: 1; }
+    .ring-label { fill: var(--muted); font-size: 11px; font-family: inherit; }
+    .compass-label { fill: var(--muted); font-size: 13px; font-weight: 700; font-family: inherit; }
+    .home-dot { fill: var(--accent); }
+    .plane { stroke: none; }
+    .plane.low { fill: var(--low); }
+    .plane.mid { fill: var(--mid); }
+    .plane.high { fill: var(--high); }
+    .plane.ground { fill: var(--ground); }
+    .plane-label { fill: var(--text); font-size: 11px; font-weight: 600; font-family: inherit; }
+
+    .list-wrap {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 1.4vh;
+      overflow: hidden;
+    }
+    .list-head, .row {
+      display: grid;
+      grid-template-columns: 1.3fr .9fr .9fr .8fr .7fr .8fr;
+      gap: 1vw;
+      padding: 1.6vh 2vw;
+      align-items: center;
+    }
+    .list-head {
+      font-size: 1.3vh;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      border-bottom: 1px solid var(--border);
+      flex: none;
+    }
+    .list-body { flex: 1; overflow-y: auto; }
+    .row { font-size: 2vh; border-bottom: 1px solid var(--border); }
+    .row:last-child { border-bottom: none; }
+    .row .cs { font-weight: 700; }
+    .row .muted { color: var(--muted); }
+
+    .badge { display: inline-block; padding: .3vh .9vw; border-radius: 1vh; font-size: 1.3vh; font-weight: 700; }
+    .badge.low { background: rgba(255,180,84,.15); color: var(--low); }
+    .badge.mid { background: rgba(87,224,196,.15); color: var(--mid); }
+    .badge.high { background: rgba(111,168,255,.15); color: var(--high); }
+    .badge.ground { background: rgba(124,139,160,.15); color: var(--ground); }
+
+    .empty { padding: 8vh 2vw; text-align: center; color: var(--muted); font-size: 2.4vh; line-height: 1.5; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1><span class="live-dot"></span>Flights <span class="hl">Overhead</span></h1>
+    <div id="status">Loading…</div>
+  </header>
+
+  <main>
+    <div class="radar-wrap">
+      <svg id="radar" viewBox="0 0 600 600"></svg>
+    </div>
+    <div class="list-wrap">
+      <div class="list-head">
+        <div>Flight</div><div>Type</div><div>Alt</div><div>Speed</div><div>Hdg</div><div>Dist</div>
+      </div>
+      <div class="list-body" id="listBody"></div>
+    </div>
+  </main>
+
+  <script>
+    const SVG_NS = 'http://www.w3.org/2000/svg';
+    const REFRESH_MS = 15000;
+    const RELOAD_MS = 60 * 60 * 1000;
+
+    const state = {
+      aircraft: [],
+      radiusNm: 25,
+      loaded: false,
+      stale: false,
+      offline: false,
+      lastGoodAt: null,
+    };
+
+    function svgEl(tag, attrs) {
+      const el = document.createElementNS(SVG_NS, tag);
+      for (const k in attrs) el.setAttribute(k, attrs[k]);
+      return el;
+    }
+
+    function altBand(a) {
+      if (a.on_ground || a.altitude_ft == null) return 'ground';
+      if (a.altitude_ft < 10000) return 'low';
+      if (a.altitude_ft < 30000) return 'mid';
+      return 'high';
+    }
+
+    function fmtAlt(a) {
+      if (a.on_ground) return 'GND';
+      if (a.altitude_ft == null) return '—';
+      return Math.round(a.altitude_ft).toLocaleString() + ' ft';
+    }
+    function fmtSpeed(a) { return a.ground_speed_kt != null ? Math.round(a.ground_speed_kt) + ' kt' : '—'; }
+    function fmtHdg(a) { return a.heading_deg != null ? Math.round(a.heading_deg) + '°' : '—'; }
+    function fmtDist(a) { return a.distance_nm != null ? a.distance_nm.toFixed(1) + ' nm' : '—'; }
+
+    function drawRadar() {
+      const svg = document.getElementById('radar');
+      svg.innerHTML = '';
+      const C = 300, R = 260, RINGS = 4;
+
+      for (let i = 1; i <= RINGS; i++) {
+        const r = R * i / RINGS;
+        svg.appendChild(svgEl('circle', { class: 'ring', cx: C, cy: C, r }));
+        const lbl = svgEl('text', { class: 'ring-label', x: C + 4, y: C - r + 12 });
+        lbl.textContent = Math.round(state.radiusNm * i / RINGS) + 'nm';
+        svg.appendChild(lbl);
+      }
+
+      [['N', 0], ['E', 90], ['S', 180], ['W', 270]].forEach(([label, brg]) => {
+        const rad = brg * Math.PI / 180;
+        const x = C + (R + 16) * Math.sin(rad);
+        const y = C - (R + 16) * Math.cos(rad);
+        const t = svgEl('text', { class: 'compass-label', x, y, 'text-anchor': 'middle', 'dominant-baseline': 'middle' });
+        t.textContent = label;
+        svg.appendChild(t);
+      });
+
+      svg.appendChild(svgEl('circle', { class: 'home-dot', cx: C, cy: C, r: 5 }));
+
+      if (!state.loaded) return;
+
+      state.aircraft.forEach(a => {
+        const dist = Math.min(a.distance_nm, state.radiusNm);
+        const rad = (a.bearing_deg || 0) * Math.PI / 180;
+        const rr = R * (dist / state.radiusNm);
+        const x = C + rr * Math.sin(rad);
+        const y = C - rr * Math.cos(rad);
+        const band = altBand(a);
+
+        const g = svgEl('g', { transform: `translate(${x},${y})` });
+        g.appendChild(svgEl('path', {
+          class: 'plane ' + band,
+          d: 'M0,-9 L6,7 L0,3 L-6,7 Z',
+          transform: `rotate(${a.heading_deg || 0})`,
+        }));
+        if (a.callsign) {
+          const t = svgEl('text', { class: 'plane-label', x: 9, y: 4 });
+          t.textContent = a.callsign;
+          g.appendChild(t);
+        }
+        svg.appendChild(g);
+      });
+    }
+
+    function drawList() {
+      const body = document.getElementById('listBody');
+      if (!state.loaded) {
+        body.innerHTML = `<div class="empty">Loading flight data…</div>`;
+        return;
+      }
+      if (!state.aircraft.length) {
+        body.innerHTML = `<div class="empty">No aircraft within ${state.radiusNm}nm right now</div>`;
+        return;
+      }
+      body.innerHTML = state.aircraft.map(a => {
+        const band = altBand(a);
+        return `<div class="row">
+          <div class="cs">${a.callsign || a.icao24 || '—'}</div>
+          <div class="muted">${a.aircraft_type || '—'}</div>
+          <div><span class="badge ${band}">${fmtAlt(a)}</span></div>
+          <div class="muted">${fmtSpeed(a)}</div>
+          <div class="muted">${fmtHdg(a)}</div>
+          <div class="muted">${fmtDist(a)}</div>
+        </div>`;
+      }).join('');
+    }
+
+    function render() {
+      drawRadar();
+      drawList();
+    }
+
+    function statusText() {
+      if (state.lastGoodAt == null) return state.offline ? 'Offline — no data yet' : 'Loading…';
+      const secs = Math.max(0, Math.round((Date.now() - state.lastGoodAt) / 1000));
+      if (state.offline) return `Offline — showing data from ${secs}s ago`;
+      if (state.stale) return `Upstream unavailable — last good data ${secs}s ago`;
+      return `Updated ${secs}s ago`;
+    }
+
+    function updateStatus() {
+      const el = document.getElementById('status');
+      el.textContent = statusText();
+      el.classList.toggle('stale', state.offline || state.stale);
+    }
+
+    async function refresh() {
+      try {
+        const res = await fetch('/api/flights');
+        if (!res.ok) throw new Error('flights fetch failed: ' + res.status);
+        const data = await res.json();
+        state.aircraft = data.aircraft || [];
+        state.radiusNm = data.radius_nm || state.radiusNm;
+        state.stale = !!data.stale;
+        state.offline = false;
+        state.loaded = true;
+        state.lastGoodAt = Date.now();
+      } catch (err) {
+        console.error(err);
+        state.offline = true;
+      }
+      render();
+      updateStatus();
+    }
+
+    render();
+    updateStatus();
+    refresh();
+    setInterval(updateStatus, 1000);
+    setInterval(refresh, REFRESH_MS);
+    setInterval(() => location.reload(), RELOAD_MS);
+  </script>
+
+</body>
+</html>
