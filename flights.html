@@ -121,6 +121,7 @@
     .row:last-child { border-bottom: none; }
     .row .cs { font-weight: 700; }
     .row .muted { color: var(--muted); }
+    .row .route { display: block; font-size: .6em; font-weight: 400; color: var(--muted); margin-top: .3vh; }
 
     .badge { display: inline-block; padding: .3vh .9vw; border-radius: 1vh; font-size: 1.3vh; font-weight: 700; }
     .badge.low { background: rgba(255,180,84,.15); color: var(--low); }
@@ -247,8 +248,9 @@
       }
       body.innerHTML = state.aircraft.map(a => {
         const band = altBand(a);
+        const route = (a.dep_iata || a.arr_iata) ? `<span class="route">${a.dep_iata || '?'} → ${a.arr_iata || '?'}</span>` : '';
         return `<div class="row">
-          <div class="cs">${a.callsign || a.icao24 || '—'}</div>
+          <div class="cs">${a.callsign || a.icao24 || '—'}${route}</div>
           <div class="muted">${a.aircraft_type || '—'}</div>
           <div><span class="badge ${band}">${fmtAlt(a)}</span></div>
           <div class="muted">${fmtSpeed(a)}</div>

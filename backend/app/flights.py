@@ -3,7 +3,9 @@
 Pulls from airplanes.live (free, no API key, generous rate limit) and normalizes
 its response into a stable shape the frontend can rely on. Distance/bearing are
 computed server-side from HOME_LAT/HOME_LON so the public API never has to state
-exact home coordinates or an aircraft's raw lat/lon.
+exact home coordinates or an aircraft's raw lat/lon. Each aircraft is also
+best-effort enriched with departure/arrival airports via routes_lookup, budget
+permitting.
 """
 
 import asyncio
@@ -14,6 +16,8 @@ from typing import Optional
 
 import httpx
 
+from . import routes_lookup
+
 _home_lat_raw = os.environ.get("HOME_LAT")
 _home_lon_raw = os.environ.get("HOME_LON")
 HOME_LAT: Optional[float] = float(_home_lat_raw) if _home_lat_raw else None
@@ -23,6 +27,7 @@ RADIUS_NM = float(os.environ.get("FLIGHTS_RADIUS_NM", "25"))
 AIRPLANES_LIVE_URL = "https://api.airplanes.live/v2/point/{lat}/{lon}/{radius}"
 CACHE_TTL_SECONDS = 15
 EARTH_RADIUS_NM = 3440.065
+MAX_NEW_ROUTE_LOOKUPS_PER_CYCLE = 1
 
 _cache: dict = {"data": None, "fetched_at": 0.0}
 _lock = asyncio.Lock()
@@ -72,6 +77,22 @@ def _normalize(raw: dict) -> Optional[dict]:
     }
 
 
+async def _attach_routes(aircraft: list) -> None:
+    """Best-effort dep/arr airport enrichment, budget-capped -- see routes_lookup."""
+    new_lookups = 0
+    for a in aircraft:
+        callsign = a["callsign"]
+        if not callsign:
+            a["dep_iata"] = a["arr_iata"] = None
+            continue
+        was_cached, route = routes_lookup.peek(callsign)
+        if not was_cached and new_lookups < MAX_NEW_ROUTE_LOOKUPS_PER_CYCLE:
+            route = await routes_lookup.lookup_route(callsign)
+            new_lookups += 1
+        a["dep_iata"] = route.get("dep_iata") if route else None
+        a["arr_iata"] = route.get("arr_iata") if route else None
+
+
 async def get_nearby_aircraft() -> dict:
     if HOME_LAT is None or HOME_LON is None:
         raise ConfigError("HOME_LAT/HOME_LON not configured")
@@ -95,6 +116,7 @@ async def get_nearby_aircraft() -> dict:
 
         aircraft = [a for a in (_normalize(r) for r in payload.get("ac") or []) if a]
         aircraft.sort(key=lambda a: a["distance_nm"])
+        await _attach_routes(aircraft)
 
         result = {
             "aircraft": aircraft,
