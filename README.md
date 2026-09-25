@@ -20,27 +20,35 @@ git push -u origin main
 
 In the repo on GitHub: **Settings → Pages → Source → Deploy from branch → `main` / `/ (root)`**
 
-### 3. Update GoDaddy DNS
+### 3. DNS (Cloudflare)
 
-Replace the current `@` A record (WebsiteBuilder Site) with these four GitHub Pages IP addresses:
+DNS for `adambrookins.com` is managed in **Cloudflare**, not GoDaddy — the
+nameservers are `salvador.ns.cloudflare.com` and `macy.ns.cloudflare.com`.
+The apex is proxied through Cloudflare (it resolves to Cloudflare IPs, not
+the GitHub Pages A records).
 
-| Type | Name | Value |
-|------|------|-------|
-| A | @ | 185.199.108.153 |
-| A | @ | 185.199.109.153 |
-| A | @ | 185.199.110.153 |
-| A | @ | 185.199.111.153 |
-| CNAME | www | adambrookins.github.io |
+Records live at: Cloudflare → `adambrookins.com` → DNS → Records.
 
 ### 4. Adding a sub-project
 
-For each new sub-project (e.g., `project.adambrookins.com`):
+GitHub Pages allows one custom domain per repo, so each subdomain needs its
+own repo. For a new sub-project (e.g., `project.adambrookins.com`):
 
 1. Create a new GitHub repo for that project
 2. Add a `CNAME` file containing `project.adambrookins.com`
-3. Enable GitHub Pages on that repo
-4. Add a CNAME DNS record in GoDaddy: `project` → `adambrookins.github.io`
-5. Add a card to `index.html` on this site
+3. Enable GitHub Pages on that repo (`main` / root)
+4. In Cloudflare, add `CNAME  project → adambrookins.github.io`, **proxy set
+   to DNS only (grey cloud)**. Proxied, Cloudflare intercepts GitHub's
+   HTTP-01 challenge and the TLS certificate never issues.
+5. Once the cert is issued, turn on **Enforce HTTPS** in the repo's Pages
+   settings. You can enable the proxy afterward if you want it.
+6. Add a card to `index.html` on this site
+
+Live sub-projects:
+
+| Subdomain | Repo |
+|-----------|------|
+| `resume.adambrookins.com` | [resume.adambrookins.com](https://github.com/adambrookins/resume.adambrookins.com) |
 
 ### 5. Adding a project card to the landing page
 
