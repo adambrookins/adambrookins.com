@@ -46,9 +46,12 @@ own repo. For a new sub-project (e.g., `project.adambrookins.com`):
 
 Live sub-projects:
 
-| Subdomain | Repo |
-|-----------|------|
+| Subdomain | Repo / Source |
+|-----------|---------------|
 | `resume.adambrookins.com` | [resume.adambrookins.com](https://github.com/adambrookins/resume.adambrookins.com) |
+| `greece.adambrookins.com` | [greece.adambrookins.com](https://github.com/adambrookins/greece.adambrookins.com) |
+| `japan.adambrookins.com` | [japan.adambrookins.com](https://github.com/adambrookins/japan.adambrookins.com) |
+| `display.adambrookins.com` | Self-hosted SkyHub display (Cloudflare Tunnel) |
 
 ### 5. Adding a project card to the landing page
 

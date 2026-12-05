@@ -1,5 +1,4 @@
+.DS_Store
 .claude/
 .env
-__pycache__/
-*.pyc
-resume/
+
